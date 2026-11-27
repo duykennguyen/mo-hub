@@ -35,6 +35,10 @@
   .bai pre { white-space: pre-wrap; font: inherit; font-size: .92rem; line-height: 1.55; margin: 8px 0 0; max-height: 320px;
              overflow: auto; background: var(--nen); padding: 10px 12px; border-radius: 8px; }
   .bai textarea { width: 100%; min-height: 320px; font: inherit; font-size: .92rem; margin-top: 8px; }
+  .ngon-ngu { display: inline-flex; border: 1px solid var(--vien); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .ngon-ngu button { border: 0; background: none; padding: 3px 12px; font: inherit; font-size: .82rem; cursor: pointer; color: var(--tro); }
+  .ngon-ngu button[aria-pressed="true"] { background: var(--nau-dam); color: #fff; }
+  .bai label { margin-top: 8px; }
   .hanh-dong { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   #themBai summary { list-style: none; cursor: pointer; display: inline-block; }
   #themBai summary::-webkit-details-marker { display: none; }
@@ -63,7 +67,8 @@
       <details id="themBai" class="hide" style="margin-bottom:12px">
         <summary class="btn nho">＋ Thêm bài cho nhà này</summary>
         <label>Góc bài</label><input id="tbGoc" placeholder="Ví dụ: Thuê tháng · Làm remote · Tiếng Anh">
-        <label>Nội dung</label><textarea id="tbNoiDung"></textarea>
+        <label>Nội dung tiếng Việt</label><textarea id="tbNoiDung"></textarea>
+        <label>Bản tiếng Anh (không bắt buộc)</label><textarea id="tbNoiDungEn"></textarea>
         <button class="btn chinh" id="tbLuu" style="margin-top:8px">Lưu bài</button>
       </details>
       <div id="dsBai" class="luoi-bai"><p class="muted">Đang tải…</p></div>
@@ -77,6 +82,8 @@
 <script>
 const { sb, esc, $, toast } = Mo;
 let laAdmin = false, nha = [], bai = [], nhaChon = null, dangSua = null;
+const ngonNgu = {};   // bài nào đang xem bản nào: "vi" | "en"
+const banDangXem = (b) => (ngonNgu[b.id] === "en" && b.noi_dung_en ? b.noi_dung_en : b.noi_dung);
 
 Mo.gate(async (me) => {
   if (!["admin", "manager"].includes(me.role)) return $("#chanQuyen").classList.remove("hide");
@@ -120,11 +127,15 @@ function ve() {
         <span class="da-dang ${b.so_lan_dang ? "" : "chua"}">${b.so_lan_dang
           ? `Đã đăng ${b.so_lan_dang} lần · gần nhất ${new Date(b.dang_lan_cuoi).toLocaleDateString("vi-VN")}` : "Chưa đăng lần nào"}</span>
       </div>
-      ${dangSua === b.id ? `<textarea id="sua_${b.id}">${esc(b.noi_dung)}</textarea>` : `<pre>${esc(b.noi_dung)}</pre>`}
+      ${dangSua === b.id
+        ? `<label>Tiếng Việt</label><textarea id="sua_${b.id}">${esc(b.noi_dung)}</textarea>
+           <label>Tiếng Anh</label><textarea id="suaEn_${b.id}" placeholder="Để trống nếu chưa có bản tiếng Anh">${esc(b.noi_dung_en || "")}</textarea>`
+        : `${b.noi_dung_en ? `<div class="ngon-ngu"><button data-nn="vi" data-id="${b.id}" aria-pressed="${ngonNgu[b.id] !== "en"}">Tiếng Việt</button><button data-nn="en" data-id="${b.id}" aria-pressed="${ngonNgu[b.id] === "en"}">English</button></div>` : ""}
+           <pre>${esc(banDangXem(b))}</pre>`}
       <div class="hanh-dong">
         ${dangSua === b.id
           ? `<button class="btn chinh nho" data-luu="${b.id}">Lưu</button><button class="btn nho" data-huy-sua="1">Hủy</button>`
-          : `<button class="btn chinh nho" data-chep="${b.id}">Chép bài</button>
+          : `<button class="btn chinh nho" data-chep="${b.id}">${ngonNgu[b.id] === "en" && b.noi_dung_en ? "Copy (English)" : "Chép bài"}</button>
              <button class="btn reu nho" data-dang="${b.id}">Đã đăng</button>
              <button class="btn nho" data-sua="${b.id}">Sửa</button>
              ${laAdmin ? `<button class="btn chu" data-xoa="${b.id}">Xóa</button>` : ""}`}
@@ -134,11 +145,13 @@ function ve() {
 
 $("#dsBai").addEventListener("click", async (e) => {
   const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.nn) { ngonNgu[t.dataset.id] = t.dataset.nn; return ve(); }
   const id = Number(t.dataset.chep || t.dataset.dang || t.dataset.sua || t.dataset.luu || t.dataset.xoa);
   const b = bai.find((x) => x.id === id);
   if (t.dataset.chep) {
-    try { await navigator.clipboard.writeText(b.noi_dung); toast("Đã chép bài — dán vào nhóm rồi bấm Đã đăng"); }
-    catch { prompt("Chép bài này:", b.noi_dung); }
+    const chu = banDangXem(b);
+    try { await navigator.clipboard.writeText(chu); toast("Đã chép bài — dán vào nhóm rồi bấm Đã đăng"); }
+    catch { prompt("Chép bài này:", chu); }
   } else if (t.dataset.dang) {
     const { error } = await sb.from("seeding_posts").update({ so_lan_dang: b.so_lan_dang + 1, dang_lan_cuoi: new Date().toISOString() }).eq("id", id);
     if (error) return toast("Chưa ghi được: " + error.message);
@@ -148,7 +161,8 @@ $("#dsBai").addEventListener("click", async (e) => {
   else if (t.dataset.luu) {
     const v = $("#sua_" + id).value.trim();
     if (!v) return toast("Nội dung đang trống");
-    const { error } = await sb.from("seeding_posts").update({ noi_dung: v, updated_at: new Date().toISOString() }).eq("id", id);
+    const en = $("#suaEn_" + id).value.trim() || null;
+    const { error } = await sb.from("seeding_posts").update({ noi_dung: v, noi_dung_en: en }).eq("id", id);
     if (error) return toast("Chưa lưu được: " + error.message);
     dangSua = null; toast("Đã lưu"); await taiLai();
   } else if (t.dataset.xoa) {
@@ -160,12 +174,12 @@ $("#dsBai").addEventListener("click", async (e) => {
 });
 
 async function themBai() {
-  const goc = $("#tbGoc").value.trim(), noi_dung = $("#tbNoiDung").value.trim();
+  const goc = $("#tbGoc").value.trim(), noi_dung = $("#tbNoiDung").value.trim(), noi_dung_en = $("#tbNoiDungEn").value.trim() || null;
   if (!goc || !noi_dung) return toast("Ghi góc bài và nội dung trước đã");
   const sort = Math.max(0, ...bai.filter((b) => b.property_id === nhaChon).map((b) => b.sort)) + 1;
-  const { error } = await sb.from("seeding_posts").insert({ property_id: nhaChon, goc, noi_dung, sort });
+  const { error } = await sb.from("seeding_posts").insert({ property_id: nhaChon, goc, noi_dung, noi_dung_en, sort });
   if (error) return toast("Chưa thêm được: " + error.message);
-  $("#tbGoc").value = ""; $("#tbNoiDung").value = ""; $("#themBai").open = false;
+  $("#tbGoc").value = ""; $("#tbNoiDung").value = ""; $("#tbNoiDungEn").value = ""; $("#themBai").open = false;
   toast("Đã thêm bài"); await taiLai();
 }
 </script>
