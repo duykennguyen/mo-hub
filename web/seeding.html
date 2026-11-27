@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#E1D2C5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mô Hub">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex, nofollow">
+<title>Bài seeding theo nhà — Mô Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lora:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=6">
+<style>
+  #app .wrap { max-width: 1280px; padding-bottom: 32px; }
+  .thanh-dau { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .thanh-dau .muted { margin: 0; flex: 1 1 280px; }
+  .tab-hang { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab-hang .btn[aria-pressed="true"] { background: var(--nau-dam); color: var(--giay); border-color: var(--nau-dam); }
+  .tab-nha { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab-nha .btn[aria-pressed="true"] { background: var(--nut-gia); color: #fff; border-color: var(--nut-gia); }
+  .dem { font: 500 .8rem var(--sans); opacity: .8; margin-left: 4px; }
+  .luoi-bai { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+  @media (max-width: 560px) { .luoi-bai { grid-template-columns: 1fr; } }
+  .bai { background: var(--giay); border: 1px solid var(--vien); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .bai-dau { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .goc { font-family: var(--serif); font-weight: 600; color: var(--nau-dam); }
+  .da-dang { font-size: 12.5px; color: var(--tro); }
+  .da-dang.chua { color: var(--reu-dam); font-weight: 600; }
+  .bai pre { white-space: pre-wrap; font: inherit; font-size: .92rem; line-height: 1.55; margin: 8px 0 0; max-height: 320px;
+             overflow: auto; background: var(--nen); padding: 10px 12px; border-radius: 8px; }
+  .bai textarea { width: 100%; min-height: 320px; font: inherit; font-size: .92rem; margin-top: 8px; }
+  .hanh-dong { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  #themBai summary { list-style: none; cursor: pointer; display: inline-block; }
+  #themBai summary::-webkit-details-marker { display: none; }
+  #themBai textarea { width: 100%; min-height: 200px; font: inherit; }
+</style>
+</head>
+<body>
+<div id="gate" class="hide"></div>
+<div id="app" class="hide">
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="index.html"><b>Mô Hub</b><span>Kho Content</span></a>
+      <div class="who" id="who"></div>
+    </header>
+    <div id="chanQuyen" class="hide"><p class="trong">Kho bài seeding chỉ dành cho quản trị viên và quản lý.</p></div>
+    <div id="noiDung" class="hide">
+      <div class="thanh-dau">
+        <div class="tab-hang">
+          <a class="btn" href="content.html">Mô House</a>
+          <a class="btn" href="content.html#bedding">Mô Bedding</a>
+          <button class="btn" aria-pressed="true">Bài seeding theo nhà</button>
+        </div>
+        <p class="muted">Bài viết sẵn để đăng tay lên các hội nhóm Facebook. Bấm <b>Chép bài</b>, dán vào nhóm, rồi bấm <b>Đã đăng</b> để biết bài nào dùng ít. Mỗi nhóm nên đăng một bài khác nhau — Facebook hạn chế bài trùng lặp.</p>
+      </div>
+      <div class="tab-nha" id="tabNha"></div>
+      <details id="themBai" class="hide" style="margin-bottom:12px">
+        <summary class="btn nho">＋ Thêm bài cho nhà này</summary>
+        <label>Góc bài</label><input id="tbGoc" placeholder="Ví dụ: Thuê tháng · Làm remote · Tiếng Anh">
+        <label>Nội dung</label><textarea id="tbNoiDung"></textarea>
+        <button class="btn chinh" id="tbLuu" style="margin-top:8px">Lưu bài</button>
+      </details>
+      <div id="dsBai" class="luoi-bai"><p class="muted">Đang tải…</p></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js?v=7"></script>
+<script src="assets/app.js?v=3"></script>
+<script>
+const { sb, esc, $, toast } = Mo;
+let laAdmin = false, nha = [], bai = [], nhaChon = null, dangSua = null;
+
+Mo.gate(async (me) => {
+  if (!["admin", "manager"].includes(me.role)) return $("#chanQuyen").classList.remove("hide");
+  laAdmin = me.isAdmin;
+  $("#noiDung").classList.remove("hide");
+  if (laAdmin) $("#themBai").classList.remove("hide");
+  $("#tbLuu").onclick = themBai;
+  await taiLai();
+});
+
+async function taiLai() {
+  const [p, h, s] = await Promise.all([
+    sb.from("properties").select("id, code, name, sort").eq("active", true),
+    sb.from("partner_houses").select("property_id, title, sort"),
+    sb.from("seeding_posts").select("*").is("deleted_at", null).order("sort").order("id"),
+  ]);
+  if (s.error) return ($("#dsBai").innerHTML = `<p class="muted">Chưa tải được bài: ${esc(s.error.message)}</p>`);
+  // Tên hiển thị lấy theo trang Gửi đối tác (CamFusion House, Sen Villa…), không có thì dùng tên nhà
+  const ten = Object.fromEntries((h.data ?? []).map((x) => [x.property_id, x]));
+  bai = s.data ?? [];
+  const coBai = new Set(bai.map((b) => b.property_id));
+  nha = (p.data ?? []).filter((x) => coBai.has(x.id) || ten[x.id])
+    .map((x) => ({ ...x, ten: ten[x.id]?.title || x.name, thuTu: ten[x.id]?.sort ?? 100 + x.sort }))
+    .sort((a, b) => a.thuTu - b.thuTu);
+  if (!nhaChon || !nha.some((x) => x.id === nhaChon)) nhaChon = nha[0]?.id;
+  ve();
+}
+
+function ve() {
+  $("#tabNha").innerHTML = nha.map((n) => {
+    const dem = bai.filter((b) => b.property_id === n.id).length;
+    return `<button class="btn" data-nha="${n.id}" aria-pressed="${n.id === nhaChon}">${esc(n.ten)}<span class="dem">${dem}</span></button>`;
+  }).join("");
+  $("#tabNha").onclick = (e) => { const b = e.target.closest("[data-nha]"); if (b) { nhaChon = b.dataset.nha; dangSua = null; ve(); } };
+
+  const ds = bai.filter((b) => b.property_id === nhaChon);
+  $("#dsBai").innerHTML = ds.length ? ds.map((b) => `
+    <div class="bai">
+      <div class="bai-dau">
+        <span class="goc">${esc(b.goc)}</span>
+        <span class="da-dang ${b.so_lan_dang ? "" : "chua"}">${b.so_lan_dang
+          ? `Đã đăng ${b.so_lan_dang} lần · gần nhất ${new Date(b.dang_lan_cuoi).toLocaleDateString("vi-VN")}` : "Chưa đăng lần nào"}</span>
+      </div>
+      ${dangSua === b.id ? `<textarea id="sua_${b.id}">${esc(b.noi_dung)}</textarea>` : `<pre>${esc(b.noi_dung)}</pre>`}
+      <div class="hanh-dong">
+        ${dangSua === b.id
+          ? `<button class="btn chinh nho" data-luu="${b.id}">Lưu</button><button class="btn nho" data-huy-sua="1">Hủy</button>`
+          : `<button class="btn chinh nho" data-chep="${b.id}">Chép bài</button>
+             <button class="btn reu nho" data-dang="${b.id}">Đã đăng</button>
+             <button class="btn nho" data-sua="${b.id}">Sửa</button>
+             ${laAdmin ? `<button class="btn chu" data-xoa="${b.id}">Xóa</button>` : ""}`}
+      </div>
+    </div>`).join("") : `<p class="muted">Nhà này chưa có bài nào.</p>`;
+}
+
+$("#dsBai").addEventListener("click", async (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  const id = Number(t.dataset.chep || t.dataset.dang || t.dataset.sua || t.dataset.luu || t.dataset.xoa);
+  const b = bai.find((x) => x.id === id);
+  if (t.dataset.chep) {
+    try { await navigator.clipboard.writeText(b.noi_dung); toast("Đã chép bài — dán vào nhóm rồi bấm Đã đăng"); }
+    catch { prompt("Chép bài này:", b.noi_dung); }
+  } else if (t.dataset.dang) {
+    const { error } = await sb.from("seeding_posts").update({ so_lan_dang: b.so_lan_dang + 1, dang_lan_cuoi: new Date().toISOString() }).eq("id", id);
+    if (error) return toast("Chưa ghi được: " + error.message);
+    toast("Đã ghi 1 lần đăng"); await taiLai();
+  } else if (t.dataset.sua) { dangSua = id; ve(); }
+  else if (t.dataset.huySua) { dangSua = null; ve(); }
+  else if (t.dataset.luu) {
+    const v = $("#sua_" + id).value.trim();
+    if (!v) return toast("Nội dung đang trống");
+    const { error } = await sb.from("seeding_posts").update({ noi_dung: v, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) return toast("Chưa lưu được: " + error.message);
+    dangSua = null; toast("Đã lưu"); await taiLai();
+  } else if (t.dataset.xoa) {
+    if (!confirm(`Xóa bài "${b.goc}" khỏi kho?`)) return;
+    const { error } = await sb.from("seeding_posts").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+    if (error) return toast("Chưa xóa được: " + error.message);
+    toast("Đã xóa"); await taiLai();
+  }
+});
+
+async function themBai() {
+  const goc = $("#tbGoc").value.trim(), noi_dung = $("#tbNoiDung").value.trim();
+  if (!goc || !noi_dung) return toast("Ghi góc bài và nội dung trước đã");
+  const sort = Math.max(0, ...bai.filter((b) => b.property_id === nhaChon).map((b) => b.sort)) + 1;
+  const { error } = await sb.from("seeding_posts").insert({ property_id: nhaChon, goc, noi_dung, sort });
+  if (error) return toast("Chưa thêm được: " + error.message);
+  $("#tbGoc").value = ""; $("#tbNoiDung").value = ""; $("#themBai").open = false;
+  toast("Đã thêm bài"); await taiLai();
+}
+</script>
+</body>
+</html>

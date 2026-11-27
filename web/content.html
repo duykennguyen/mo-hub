@@ -83,6 +83,7 @@
         <div class="tab-hang" role="tablist">
           <button class="btn" data-brand="house" aria-pressed="true">Mô House</button>
           <button class="btn" data-brand="bedding" aria-pressed="false">Mô Bedding</button>
+          <a class="btn" href="seeding.html">Bài seeding theo nhà</a>
         </div>
         <p class="muted">Bot viết <b>bản nháp</b> (08:00 Mô House, 20:00 Mô Bedding, hoặc ngay khi gõ /vietngay). Chọn phương án trên Telegram, đăng tay, rồi bấm “Đã đăng”. Hệ thống không tự đăng.</p>
       </div>
@@ -149,6 +150,7 @@ Mo.gate(async (me) => {
   document.querySelectorAll("dialog [data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   $("#cdLuu").onclick = themChuDe;
   $("#locTT").onchange = veBai; $("#locTim").oninput = veBai;
+  if (location.hash === "#bedding") return document.querySelector('[data-brand="bedding"]').click();  // về từ trang seeding
   taiLai();
 });
 
