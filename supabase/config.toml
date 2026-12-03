@@ -19,3 +19,7 @@ verify_jwt = false
 
 [functions.thuki-bot]
 verify_jwt = false
+
+# Link iCal theo căn: Airbnb gọi không kèm khóa; token trong link là chìa khóa.
+[functions.ical]
+verify_jwt = false

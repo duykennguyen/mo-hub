@@ -20,7 +20,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/thuki-bot/index.ts supabase/functions/content-house-bot/index.ts supabase/functions/content-bedding-bot/index.ts supabase/functions/content-api/index.ts supabase/functions/content-fallback/index.ts
+      - run: deno check supabase/functions/thuki-bot/index.ts supabase/functions/content-house-bot/index.ts supabase/functions/content-bedding-bot/index.ts supabase/functions/content-api/index.ts supabase/functions/content-fallback/index.ts supabase/functions/ical/index.ts
       - run: deno test supabase/functions/
 
   sql:
