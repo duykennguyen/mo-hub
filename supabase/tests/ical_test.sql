@@ -161,5 +161,45 @@ do $$ begin
     raise exception 'FAIL 5: hủy rồi mà vẫn còn trên lịch'; end if;
 end $$;
 
+-- 6. Booking "không chặn Airbnb" (chan_ota = false, migration 20261213000002):
+--    rời khỏi link iCal, nhưng vẫn chống trùng trên lịch Mô; bật lại thì quay lại link
+do $$ begin
+  if exists (select 1 from bookings where chan_ota is distinct from true) then
+    raise exception 'FAIL 6a: booking mặc định phải chan_ota = true'; end if;
+end $$;
+update bookings set chan_ota = false
+ where unit_id = 'ee000000-0000-4000-8000-0000000000b1' and status = 'dang_o';
+
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+declare ds jsonb := ical_lich_ban((select token from tk where lan = 2)) -> 'su_kien';
+begin
+  if jsonb_array_length(ds) <> 1 or ds -> 0 ->> 'trang_thai' <> 'da_coc' then
+    raise exception 'FAIL 6b: booking không chặn Airbnb vẫn lên link: %', ds; end if;
+end $$;
+reset role;
+
+do $$
+declare ok boolean := false;
+begin
+  begin
+    insert into bookings (unit_id, start_date, end_date, term_type, status)
+    select unit_id, start_date, end_date, 'ngan_han', 'giu_cho' from bookings
+     where unit_id = 'ee000000-0000-4000-8000-0000000000b1' and status = 'dang_o';
+  exception when exclusion_violation then ok := true; end;
+  if not ok then raise exception 'FAIL 6c: booking không chặn Airbnb mà lịch Mô cho đặt trùng'; end if;
+end $$;
+update bookings set chan_ota = true
+ where unit_id = 'ee000000-0000-4000-8000-0000000000b1' and status = 'dang_o';
+
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$ begin
+  if jsonb_array_length(ical_lich_ban((select token from tk where lan = 2)) -> 'su_kien') <> 2 then
+    raise exception 'FAIL 6d: bật chặn lại mà không quay lại link'; end if;
+end $$;
+reset role;
+
 select 'ical_test: QUA' as ket_qua;
 rollback;
