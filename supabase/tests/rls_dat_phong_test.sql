@@ -179,8 +179,13 @@ declare ok boolean := false;
 begin
   if (select count(*) from public_units) <> 2 then
     raise exception 'FAIL 4a: view công khai không trả đúng số căn đã xuất bản'; end if;
-  if (select count(*) from public_availability) = 0 then
-    raise exception 'FAIL 4b: view lịch trống công khai rỗng'; end if;
+  -- Lịch công khai TẠM KHÓA từ 29/11/2026 (migration 20261129000001): khách không đọc được ngày bận.
+  -- Mở lại lịch công khai thì đổi kiểm này về "view không rỗng".
+  begin
+    perform 1 from public_availability;
+    raise exception 'FAIL 4b: lịch công khai đang khóa mà khách vẫn đọc được public_availability';
+  exception when insufficient_privilege then null;
+  end;
   begin
     if (select count(*) from guests) <> 0 then
       raise exception 'FAIL 4c: anon đọc được bảng khách'; end if;
@@ -206,6 +211,13 @@ select set_config('request.jwt.claims', '{"sub":"e0000000-0000-4000-8000-0000000
 do $$
 declare v_bk bigint;
 begin
+  -- Lịch công khai khóa cả người đã đăng nhập: thành viên xem lịch qua bảng gốc (RLS), không qua view
+  begin
+    perform 1 from public_availability;
+    raise exception 'FAIL 4f: người đăng nhập vẫn đọc được public_availability khi lịch công khai đang khóa';
+  exception when insufficient_privilege then null;
+  end;
+
   select id into v_bk from bookings where unit_id = 'f0000000-0000-4000-8000-0000000000aa' order by id limit 1;
   update bookings set deleted_at = now() where id = v_bk;
   if not exists (select 1 from booking_log where booking_id = v_bk and action = 'xoa' and actor = 'Test Admin') then
