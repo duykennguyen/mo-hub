@@ -5,6 +5,7 @@ import { chamDiem, chonBooking, soNgayDich, themVaoNgay, type BookingTom, type H
 import { chuanHoaKhoangNgay, timCan, timNgay } from "./parse-booking.ts";
 import { iso, vnToday } from "./parse.ts";
 import { coQuyenDatPhong, layCan, lenhXem, type Ctx } from "./booking-bot.ts";
+import { loiTrungLich } from "./trung-lich.ts";
 
 const dm = (s: string) => `${s.slice(8)}/${s.slice(5, 7)}`;
 const soDem = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
@@ -167,7 +168,8 @@ export async function xuLyNutHanhDong(ctx: Ctx, cq: any, laAdmin: boolean): Prom
   await db.from("bot_booking_drafts").delete().eq("id", nhap.id);
   let ket: string;
   if (error) {
-    ket = error.code === "23P01" ? "❌ Không được: căn này đã có khách khác trong khoảng ngày đó. Gõ /trong <ngày> để xem căn trống."
+    ket = error.code === "23P01"
+      ? loiTrungLich(error, "❌ Không được: căn này đã có khách khác trong khoảng ngày đó.") + " Gõ /trong <ngày> để xem căn trống."
       : /quản trị/.test(error.message) ? "🚫 Chỉ quản trị viên được xóa hẳn booking. Bấm \"Hủy booking\" là đủ để trống lịch."
       : `❌ Không làm được: ${error.message}`;
   } else if (!data?.length) ket = `Không còn booking #${p.booking_id} (có thể đã bị xóa).`;

@@ -10,6 +10,7 @@ export type Can = {
   property_name?: string;
   property_aliases?: string[];
   list_rent_month?: number | null;
+  parent_unit_id?: string | null;   // phòng nằm trong căn nào (Lá É, Húng Quế trong Thơm) — khóa lịch chéo
 };
 
 // Thông tin khách đọc được từ tin nhắn — ghi vào bảng guests

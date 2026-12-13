@@ -6,6 +6,7 @@ import {
 } from "./parse-booking.ts";
 import { iso, vnToday } from "./parse.ts";
 import { demChungTu, ganAnhSauKhiTao, xuLyNutAnh, type TepCho } from "./chung-tu.ts";
+import { loiTrungLich, phanLoaiTrong } from "./trung-lich.ts";
 
 export type Ctx = {
   db: any;
@@ -42,13 +43,14 @@ export async function coQuyenDatPhong(ctx: Ctx, chat: number): Promise<boolean> 
 // ---------------- Lấy danh sách căn kèm tên nhà ----------------
 export async function layCan(db: any): Promise<Can[]> {
   const { data } = await db.from("units")
-    .select("id,name,property_id,list_rent_month,properties(name,aliases)")
+    .select("id,name,property_id,list_rent_month,parent_unit_id,properties(name,aliases)")
     .eq("active", true).order("sort");
   return (data ?? []).map((u: any) => ({
     id: u.id, name: u.name, property_id: u.property_id,
     property_name: u.properties?.name ?? "",
     property_aliases: u.properties?.aliases ?? [],
     list_rent_month: u.list_rent_month,
+    parent_unit_id: u.parent_unit_id ?? null,
   }));
 }
 
@@ -141,9 +143,9 @@ async function ghiBooking(ctx: Ctx, chat: number, nhap: NhapCoAnh) {
     .select("id").single();
 
   if (error) {
+    const goiY = `Gõ /trong ${dm(nhap.row.start_date)} - ${dm(nhap.row.end_date)} để xem căn nào còn trống.`;
     const loi = error.code === "23P01"
-      ? `❌ Căn này đã có khách trong khoảng ${dm(nhap.row.start_date)} → ${dm(nhap.row.end_date)}.\n` +
-        `Gõ /trong ${dm(nhap.row.start_date)} - ${dm(nhap.row.end_date)} để xem căn nào còn trống.`
+      ? loiTrungLich(error, `❌ Căn này đã có khách trong khoảng ${dm(nhap.row.start_date)} → ${dm(nhap.row.end_date)}.`) + "\n" + goiY
       : `❌ Không ghi được: ${error.message}`;
     return tg("sendMessage", { chat_id: chat, text: loi });
   }
@@ -353,8 +355,8 @@ export async function lenhTrong(ctx: Ctx, chat: number, thamSo: string) {
   const banTheoCan = new Map<string, any[]>();
   for (const b of ban ?? []) banTheoCan.set(b.unit_id, [...(banTheoCan.get(b.unit_id) ?? []), b]);
 
-  const trong = cans.filter((c) => !banTheoCan.has(c.id));
-  const kin = cans.filter((c) => banTheoCan.has(c.id));
+  // Phòng trong căn (Lá É, Húng Quế trong Thơm): căn liên quan có khách thì bị khóa, không tính là trống
+  const { trong, kin, khoa } = phanLoaiTrong(cans, banTheoCan);
   const nhom = (ds: Can[], dong: (c: Can) => string) => {
     const theoNha = new Map<string, string[]>();
     for (const c of ds) theoNha.set(c.property_name ?? "", [...(theoNha.get(c.property_name ?? "") ?? []), dong(c)]);
@@ -367,6 +369,10 @@ export async function lenhTrong(ctx: Ctx, chat: number, thamSo: string) {
       const b = banTheoCan.get(c.id)!.sort((x, y) => x.start_date.localeCompare(y.start_date));
       return `${c.name} (${b.map((x) => `${dm(x.start_date)}→${dm(x.end_date)}`).join("; ")})`;
     }));
+  }
+  if (khoa.length) {
+    phan.push("", `🔒 Khóa vì căn liên quan có khách (${khoa.length}):\n` +
+      khoa.map((k) => `${k.can.name} — ${k.vi.map((x) => x.name).join(", ")} có khách`).join("\n"));
   }
   if (trong.length) phan.push("", `Đặt luôn: đặt ${trong[0].name} ${dm(tu)} - ${dm(den)} cho …`);
   return tg("sendMessage", { chat_id: chat, text: phan.join("\n") });
@@ -546,7 +552,8 @@ export async function lenhDoiNgay(ctx: Ctx, chat: number, id: number, phanCon: s
     return tg("sendMessage", {
       chat_id: chat,
       text: error.code === "23P01"
-        ? `❌ Khoảng ${dm(khoang[0])} → ${dm(khoang[1])} đã có khách khác ở căn này. Gõ /trong ${dm(khoang[0])} - ${dm(khoang[1])} để xem căn trống.`
+        ? loiTrungLich(error, `❌ Khoảng ${dm(khoang[0])} → ${dm(khoang[1])} đã có khách khác ở căn này.`) +
+          ` Gõ /trong ${dm(khoang[0])} - ${dm(khoang[1])} để xem căn trống.`
         : `❌ Không đổi được: ${error.message}`,
     });
   }
